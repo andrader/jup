@@ -1,39 +1,39 @@
 # Jup Domain Model
 
-`jup` is a tool designed to manage and synchronize AI agent skills across multiple development environments ("harnesses"). This document outlines the domain model using Domain-Driven Design (DDD) principles.
+`jup` is a tool designed to manage and synchronize AI agent skills across multiple development environments. This document outlines the domain model using Domain-Driven Design (DDD) principles.
 
 ## 1. Ubiquitous Language
 
 | Term | Definition |
 | :--- | :--- |
 | **Skill** | A discrete capability for an AI agent, physically represented by a directory containing a `SKILL.md` file. |
-| **Source** | The origin of one or more skills, which can be a **GitHub Repository** or a **Local Directory**. |
-| **Harness** | A target environment or tool that consumes skills (e.g., Gemini, Claude Code, GitHub Copilot). |
-| **Provider** | A definition of a Harness's expected skill storage locations (global and local). |
-| **Scope** | The operational context: `user` (global settings/storage) or `local` (project-specific). |
-| **Sync** | The process of reconciling the state of **Managed Skills** in target **Harness** directories. |
-| **Lockfile** | The authoritative record (`skills.lock`) tracking managed skills, their sources, and metadata. |
-| **Central Storage** | The internal cache (`~/.jup/skills`) where GitHub sources are cloned before being synced. |
-| **Sync Mode** | The mechanism used to place skills into harnesses: `link` (symbolic link) or `copy`. |
+| **Origin** | The source of truth for one or more skills (e.g., a GitHub Repository or a Local Directory). |
+| **Agent** | A target consumer of skills (e.g., Gemini, Claude Code, GitHub Copilot). Formerly referred to as "Harness". |
+| **Provider** | A definition of an Agent's expected skill storage locations. |
+| **Destination** | The physical directory within an Agent's workspace where a Skill is fulfilled. |
+| **Scope** | The operational context: `user` (global) or `local` (project-specific). |
+| **Sync** | The process of reconciling the state of **Managed Skills** in target **Agent** destinations. |
+| **Lockfile** | The authoritative record (`skills.lock`) tracking managed skills and their origins. |
+| **Central Storage** | The internal cache (`~/.jup/skills`) where remote origins are cloned. |
+| **Sync Mode** | The mechanism used to fulfill skills: `link` (symbolic link) or `copy`. |
 
 ---
 
 ## 2. Bounded Contexts
 
 ### Skill Inventory Context
-Responsible for managing the lifecycle of skills within the `jup` ecosystem.
-- **Actions**: Add source, Remove source, List managed skills, Search registry.
-- **Core Logic**: Validating `SKILL.md` presence, deduplicating skills across sources.
+Manages the registry of what is currently "managed" by `jup`.
+- **Entities**: `Skill`, `Origin`.
+- **Core Logic**: Deduplicating origins, resolving portable identities for local paths.
 
 ### Skill Fulfillment Context
-Responsible for the physical distribution and updating of skill content.
-- **Actions**: Git clone/pull, Symlinking, Copying, Cleaning inactive harnesses.
-- **Core Logic**: Update tracking, path traversal protection, sync-mode enforcement.
+Handles the physical distribution and "garbage collection" of skill files.
+- **Actions**: Git sync, Symlinking, Copying, Cleanup of orphaned/inactive links.
+- **Core Logic**: Path validation, sync-mode enforcement.
 
 ### Configuration Context
-Responsible for defining the user's environment and preferences.
-- **Actions**: Set scope, Toggle harnesses, Define custom providers, Set sync mode.
-- **Core Logic**: Merging default and custom harness definitions.
+Defines the user's environment and agent preferences.
+- **Core Logic**: Merging default and custom agent providers.
 
 ---
 
@@ -42,55 +42,47 @@ Responsible for defining the user's environment and preferences.
 ### Aggregates
 
 #### `SkillsLock` (Aggregate Root)
-The primary consistency boundary for what is "installed" in the system.
+The primary consistency boundary for managed skills.
 - **Root**: `SkillsLock`
-- **Members**: `SkillSource` (Entities)
+- **Members**: `Origin` (Entities)
 - **Invariants**:
-  - A skill must belong to a registered `SkillSource`.
-  - Modification of the lockfile must be atomic and thread-safe (via advisory locking).
+  - **Portable Identity**: Local origins must be stored using paths relative to the project root (if in `local` scope) to ensure portability.
+  - **No Overlap**: If an origin is a sub-path of an existing origin, they must be merged or the narrower one must be promoted.
+  - **Atomicity**: All writes must be protected by advisory file locking.
 
 #### `JupConfig` (Aggregate Root)
-Defines the operational parameters for the current session.
-- **Root**: `JupConfig`
-- **Members**: `HarnessConfig` (Entities), `SyncMode` (Value Object), `ScopeType` (Value Object).
 - **Invariants**:
-  - `Scope` determines the base directory for all synchronization operations.
-  - Active harnesses must exist in the provider registry.
+  - **Scope Consistency**: Commands must explicitly respect the active scope (defaulting to the one specified in the config if not overridden by `--user` or `--local`).
 
 ### Entities
 
-#### `SkillSource`
-Represents an external origin of skills.
-- **Identity**: Unique identifier (GitHub slug `owner/repo` or absolute local path).
-- **Attributes**: `version` (commit/tag), `last_updated` (timestamp), `category`, `skills` (list of names).
+#### `Origin`
+- **Identity**: A portable URI or relative path.
+- **Attributes**: `version` (immutable until updated), `last_updated`, `skills` (the subset of skills tracked from this origin).
 
-#### `HarnessConfig`
-Represents a specific agent environment's layout.
-- **Identity**: Harness name (e.g., `gemini`).
+#### `AgentProvider`
+- **Identity**: Agent name (e.g., `gemini`).
 - **Attributes**: `global_location`, `local_location`.
 
 ### Value Objects
 
-#### `SyncMode`
-Encapsulates the strategy for file distribution.
-- **Types**: `link`, `copy`.
-
-#### `ScopeType`
-Encapsulates the isolation level.
-- **Types**: `user` (global), `local`.
+#### `SyncMode` (`link` | `copy`)
+#### `ScopeType` (`user` | `local`)
 
 ---
 
 ## 4. Domain Services
 
-- **`SyncService`**: Coordinates the multi-step process of updating sources, cleaning stale targets, and fulfilling active targets.
-- **`DiscoveryService`**: Encapsulates the logic for scanning file systems or GitHub trees to identify valid skill directories.
-- **`LockingService`**: Provides cross-process synchronization to prevent lockfile corruption.
+- **`SyncService`**: Performs a three-phase reconciliation:
+    1. **Update**: Refresh remote origins in Central Storage.
+    2. **Cleanup**: Remove symlinks from Agent destinations that are no longer in the Lockfile (Orphan Removal).
+    3. **Fulfill**: Place active skills into active Agent destinations.
+- **`OriginIdentityService`**: Resolves diverse inputs (URLs, relative paths, owner/repo) into a canonical `Origin` identity.
 
 ---
 
-## 5. Infrastructure Boundaries
+## 5. Business Rules & Invariants
 
-- **`AtomicFileStore`**: Handles safe persistence by writing to temporary files before renaming.
-- **`GitClient`**: Abstracts the underlying `git` commands for cloning and pulling.
-- **`HarnessRegistry`**: A static/configurable dictionary mapping harness names to their `HarnessConfig`.
+1. **Deduplication**: Adding a skill that already exists in the Lockfile from the same Origin should update metadata, not create a duplicate.
+2. **Safe Cleanup**: `jup` should only delete files in an Agent's destination if it can verify they were managed by `jup` (e.g., via a `.jup-managed` marker or by checking against the previous lockfile state).
+3. **Ghost Prevention**: When an Agent is deactivated in the config, its destination directory should be cleaned of managed skills during the next `sync`.
