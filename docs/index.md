@@ -97,3 +97,9 @@ repo/
 When you run `jup add owner/repo`, it clones the repository, finds every nested skill directory under `skills/` (or `.claude/skills/` if present) that contains a `SKILL.md` file, stores those skills in `~/.jup`, and records them in a lockfile.
 
 After that, `jup sync` installs the managed skills into the configured target locations. By default, `jup` uses symlinks, ensuring your local edits are immediately available.
+
+## Technical Documentation 📖
+
+- [Domain Model](domain-model.md): An overview of the business logic and structure using DDD principles.
+- [Lockfile Specification](lockfile-spec.md): Details on the `skills.lock` schema and tracking logic.
+- [jup vs. npx skills](jup-vs-npx-skills.md): A detailed comparison of features and design philosophies.
