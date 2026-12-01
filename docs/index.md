@@ -30,12 +30,16 @@ jup --help
 
 ```bash
 jup ls config
+# or
+jup config show
 ```
 
 ### 3. Choose which agent directories should receive synced skills 🤖
 
 ```bash
 jup config set agents gemini,cursor,claude
+# or
+jup config set harnesses gemini,cursor,claude
 ```
 
 ### 4. Add skills ➕
@@ -44,10 +48,10 @@ jup config set agents gemini,cursor,claude
 # Via shorthand
 jup add owner/repo --category productivity
 
-# Via URL
+# Via URL (supports exact path parsing)
 jup add https://github.com/kepano/obsidian-skills/tree/main/skills/obsidian-cli
 
-# Pin to a version
+# Pin to a version (tag, branch, or SHA)
 jup add owner/repo@v1.0.0
 ```
 
@@ -76,6 +80,7 @@ jup up
 ```bash
 jup sync
 ```
+
 
 ## Comparison with `npx skills` ⚖️
 

@@ -1,10 +1,28 @@
 # Current Backlog
 
-- [ ] **Remote Update Checks**: Check for remote skill updates (via git hash/date) once a day and show in `jup list` table.
-- [ ] **Registry Integration**: Deeper integration with `skills.sh` for better discovery and versioning.
 
-- warn on skills with the same name duri8ng installation and also when running `jup list` to detect potential conflicts.
-- fix jup find doesnt show the correct owner/repo. for example:
+- feat: add jup setup: A guided interactive setup process to configure agent directories and registry preferences. detect installed harness agents and offer to set them up automatically.
+    - on setup, suggest default scope none (ask on each operation)
+- by default scope should be none, and iteractively ask on each install/remove etc.
+- change config keys:
+    - scopes -> default_scope
+    - harnesses -> default_agents
+    - sync_mode -> default_sync_mode
+
+- add support to jup add multiple skills/groups at once. for example `jup add owner/repo/skills/skill1 owner/repo/skills/skill2`
+- add a way to add extra directories to look for skills in `jup list` and `jup sync` (for example if someone has a custom directory for skills outside of the default agent directories). in jup config.
+- jup agents -> default to list agents, jup config -> default to show config, jup skills -> default to list skills, etc
+
+- lock file:
+    - add skill dir hash to lock file to detect changes and warn user if they manually change skill files outside of jup.
+    - add a `jup verify` command to check for any discrepancies between the lock file and the actual skill directories (missing skills, changed files, etc).
+    - show full lockfile path when generating/updating/reading the lockfile
+
+- [ ] **Remote Update Checks**: Check for remote skill updates (via git hash/date) once a day and show in `jup list` table.
+- [ ] **Registry Integration**: Deeper integration with `skills.sh` for better discovery and versioning. (priority low)
+
+- warn on skills with the same name during installation and also when running `jup list` to detect potential conflicts.
+-  (priority low) fix jup find doesnt show the correct owner/repo. for example:
     ```bash
     jup find suggest
                                                         Search Results for 'suggest'                                                       

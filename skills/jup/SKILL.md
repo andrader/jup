@@ -29,14 +29,21 @@ You can add skills from GitHub repositories, URLs, or local paths.
 Check the status of your skills with flexible aliases:
 - `jup list` or `jup ls`: Shows installed skills, versions, and origins.
 - `jup ls skills`: Alias for `jup list`.
-- `jup ls agents` or `jup ls agent`: Lists configured harness providers.
+- `jup ls agents` or `jup ls agent` or `jup ls harness`: Lists configured harness providers.
 - `jup ls config`: Shows current configuration.
 - `jup list --json`: Outputs status in clean, machine-readable format.
 
 ### Syncing
 Push your managed skills to agents:
 - `jup sync`: Updates all links/copies in configured agent directories.
-- `jup sync --update` (or `jup up`): Checks GitHub for updates.
+- `jup sync --update` (or `jup up`): Checks GitHub for updates and applies them.
+- `jup sync --check`: Checks for updates without applying them.
+
+### Moving Skills
+Relocate skills or repositories:
+- `jup move <skill> <new-category> --category`: Move a skill to a new category.
+- `jup mv <skill> <new-path>`: Move a local skill to a new filesystem path.
+- `jup mv <skill> <new-path> --ref-only`: Update the lockfile reference without moving files (useful for fixing broken sources).
 
 ### Searching Registry
 - `jup find query`: Search the `skills.sh` registry.
