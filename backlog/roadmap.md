@@ -44,7 +44,7 @@
 - [x] **Target Selection Flags**: Add `--agent`, `--scope`, and `--dir` flags for fine-grained installation control.
 - [x] **Skill Versioning**: Support `@version` resolution (tags, commit SHA, then HEAD) during installation.
 - [x] **Metadata Injection**: Inject source tracking metadata (repo URL, version) into `SKILL.md` frontmatter upon installation.
-- [x] **Agent Aliases**: Add global aliases (`jup ls`, `jup install`, `jup rm`) and `agent`/`agents` for `harness`.
+- [x] **Agent Aliases**: Add global aliases (`jup ls`, `jup install`, `jup rm`) and `agent`/`agents` for `agent`.
 - [x] **Updated Agents Registry**: Add defaults for Copilot, Cursor, Codex, and Antigravity.
 - [x] **Scope Renaming**: Transition from "Global" scope terminology to "User" scope.
 - [x] **Architectural Decoupling**: Decouple CLI layer from business logic and eliminate circular dependencies via `src/jup/core/`.

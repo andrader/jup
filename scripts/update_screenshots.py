@@ -8,7 +8,7 @@ from jup.models import (
     JupConfig,
     ScopeType,
     SyncMode,
-    HarnessConfig,
+    AgentProvider,
     SkillSource,
     SkillsLock,
 )
@@ -24,24 +24,24 @@ def setup_mock_env(tmp_path):
     # Mock config
     config = JupConfig(
         scope=ScopeType.USER,
-        harnesses=["gemini", "claude", "copilot"],
+        agents=["gemini", "claude", "copilot"],
         sync_mode=SyncMode.LINK,
     )
     config_file = jup_dir / "config.json"
     config_file.write_text(config.model_dump_json())
 
-    # Mock harness directories
-    harnesses = {
+    # Mock agent directories
+    agents = {
         "gemini": tmp_path / "gemini" / "skills",
         "claude": tmp_path / "claude" / "skills",
         "copilot": tmp_path / "copilot" / "skills",
         ".agents": tmp_path / "agents" / "skills",
     }
 
-    for p in harnesses.values():
+    for p in agents.values():
         p.mkdir(parents=True, exist_ok=True)
 
-    # Mock lockfile - should be in the default harness directory (get_scope_dir)
+    # Mock lockfile - should be in the default agent directory (get_scope_dir)
     lock = SkillsLock(
         version="0.1.0",
         sources={
@@ -65,7 +65,7 @@ def setup_mock_env(tmp_path):
             ),
         },
     )
-    lock_file = harnesses[".agents"] / "skills.lock"
+    lock_file = agents[".agents"] / "skills.lock"
     lock_file.write_text(lock.model_dump_json())
 
     # Mock skill storage
@@ -90,8 +90,8 @@ def setup_mock_env(tmp_path):
         parents=True
     )
 
-    # Create symlinks for all skills in all harnesses to make them look "installed"
-    for h_name, h_dir in harnesses.items():
+    # Create symlinks for all skills in all agents to make them look "installed"
+    for a_name, a_dir in agents.items():
         # obsidian-cli
         target_obsidian = (
             skills_storage
@@ -101,7 +101,7 @@ def setup_mock_env(tmp_path):
             / "obsidian-skills"
             / "obsidian-cli"
         )
-        (h_dir / "obsidian-cli").symlink_to(target_obsidian)
+        (a_dir / "obsidian-cli").symlink_to(target_obsidian)
 
         # obsidian-markdown
         target_markdown = (
@@ -112,15 +112,15 @@ def setup_mock_env(tmp_path):
             / "obsidian-skills"
             / "obsidian-markdown"
         )
-        (h_dir / "obsidian-markdown").symlink_to(target_markdown)
+        (a_dir / "obsidian-markdown").symlink_to(target_markdown)
 
         # example-skill
         target_example = (
             skills_storage / "misc" / "gh" / "jup" / "example-skill" / "example-skill"
         )
-        (h_dir / "example-skill").symlink_to(target_example)
+        (a_dir / "example-skill").symlink_to(target_example)
 
-    return jup_dir, harnesses
+    return jup_dir, agents
 
 
 def generate_screenshots():
@@ -129,13 +129,13 @@ def generate_screenshots():
         shutil.rmtree(tmp_base)
     tmp_base.mkdir(parents=True)
 
-    jup_dir, harnesses = setup_mock_env(tmp_base)
+    jup_dir, agents = setup_mock_env(tmp_base)
 
-    mock_harnesses = {
-        name: HarnessConfig(
+    mock_agents = {
+        name: AgentProvider(
             name=name, global_location=str(path), local_location=str(path)
         )
-        for name, path in harnesses.items()
+        for name, path in agents.items()
     }
 
     # Use a fixed width for all captures
@@ -178,8 +178,8 @@ def generate_screenshots():
     with (
         patch("pathlib.Path.home", return_value=tmp_base),
         patch("jup.config.JUP_CONFIG_DIR", jup_dir),
-        patch("jup.config.DEFAULT_HARNESSES", mock_harnesses),
-        patch("jup.models.DEFAULT_HARNESSES", mock_harnesses),
+        patch("jup.config.DEFAULT_AGENTS", mock_agents),
+        patch("jup.models.DEFAULT_AGENTS", mock_agents),
         patch("jup.commands.list.rel_home", side_effect=mock_rel_home),
     ):
         # 2. Config Show

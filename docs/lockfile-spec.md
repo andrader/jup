@@ -25,5 +25,5 @@ The `sources` object is a dictionary where each key is a unique identifier for a
 2. **Ambiguous Versioning**: The `version` field does not distinguish between semantic tags, branch names, or commit SHAs. This makes it difficult to implement a robust "update" vs "upgrade" logic.
 3. **No Content Integrity**: There are no checksums (e.g., SHA-256) of the installed skills. Jup cannot detect if a user has manually modified a skill's content without a full sync.
 4. **Lack of Concurrency Control**: The specification does not define a mechanism for atomic writes or file locking, which could lead to data loss if multiple CLI instances (or agents) attempt to modify the lockfile simultaneously.
-5. **Harness Dependency**: The lockfile doesn't explicitly track which harness an entry was originally intended for, which complicates cleanup when multiple harnesses share the same physical destination directory.
+5. **Agent Dependency**: The lockfile doesn't explicitly track which agent an entry was originally intended for, which complicates cleanup when multiple agentes share the same physical destination directory.
 

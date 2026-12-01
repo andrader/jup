@@ -21,7 +21,7 @@ def test_global_scope_backward_compatibility(monkeypatch, tmp_path):
 
     # Verify it mapped 'global' to 'user' without losing other settings
     assert config.scope == ScopeType.USER
-    assert config.harnesses == ["custom-harness"]
+    assert config.agents == ["custom-harness"]
     assert config.sync_mode == "copy"
 
 
@@ -31,4 +31,4 @@ def test_jup_config_model_validation():
     config = JupConfig.model_validate_json(old_json)
 
     assert config.scope == ScopeType.USER
-    assert config.harnesses == ["custom"]
+    assert config.agents == ["custom"]

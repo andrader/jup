@@ -5,30 +5,30 @@ from jup.models import SkillSource
 from jup.core.constants import LOCAL_SOURCE_TYPE
 
 
-def test_sync_does_not_delete_source_when_in_harness_dir(isolated_env, tmp_path):
+def test_sync_does_not_delete_source_when_in_agent_dir(isolated_env, tmp_path):
     # isolated_env already monkeypatches HOME and JUP_CONFIG_DIR
     # and chdirs to tmp_path
 
-    harness_dir = Path("harness_global").resolve()
-    harness_dir.mkdir(parents=True)
+    agent_dir = Path("agent_global").resolve()
+    agent_dir.mkdir(parents=True)
 
-    local_harness_dir = Path("harness_local").resolve()
-    local_harness_dir.mkdir(parents=True)
+    local_agent_dir = Path("agent_local").resolve()
+    local_agent_dir.mkdir(parents=True)
 
-    # Create a skill inside the harness dir (the "unmanaged" scenario)
-    skill_dir = harness_dir / "my-skill"
+    # Create a skill inside the agent dir (the "unmanaged" scenario)
+    skill_dir = agent_dir / "my-skill"
     skill_dir.mkdir()
     (skill_dir / "SKILL.md").write_text("info")
 
     config = get_config()
-    config.harnesses = [".agents"]
-    # Mock harness location to our tmp path
-    from jup.models import HarnessConfig
+    config.agents = [".agents"]
+    # Mock agent location to our tmp path
+    from jup.models import AgentProvider
 
-    config.custom_harnesses[".agents"] = HarnessConfig(
+    config.custom_agents[".agents"] = AgentProvider(
         name=".agents",
-        global_location=str(harness_dir),
-        local_location=str(local_harness_dir),
+        global_location=str(agent_dir),
+        local_location=str(local_agent_dir),
     )
 
     lock = get_skills_lock(config)

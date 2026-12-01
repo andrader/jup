@@ -17,7 +17,7 @@ def config_show():
     table.add_column("Key", style="cyan", no_wrap=True)
     table.add_column("Value", style="magenta")
     for key in JupConfig.model_fields:
-        if key == "custom_harnesses":
+        if key == "custom_agents":
             continue
         value = getattr(config, key)
         if isinstance(value, list):
@@ -33,12 +33,12 @@ def config_show():
 @app.command("get", short_help="Get a config value", no_args_is_help=True)
 def config_get(
     key: str = typer.Argument(
-        ..., help="Config key to get (scope, harnesses, sync-mode)"
+        ..., help="Config key to get (scope, agents, sync-mode)"
     ),
 ):
     config = get_config()
     # Normalize key
-    normalize_key_map = {"sync-mode": "sync_mode", "agents": "harnesses"}
+    normalize_key_map = {"sync-mode": "sync_mode", "harnesses": "agents"}
     norm_key = normalize_key_map.get(key, key)
 
     if norm_key in JupConfig.model_fields:
@@ -62,7 +62,7 @@ def config_set(
     key_map = {
         "sync-mode": "sync_mode",
         "sync_mode": "sync_mode",
-        "agents": "harnesses",
+        "harnesses": "agents",
     }
     norm_key = key_map.get(key, key)
     if norm_key not in JupConfig.model_fields:
@@ -72,8 +72,8 @@ def config_set(
     try:
         if norm_key == "scope":
             config.scope = ScopeType(value)
-        elif norm_key == "harnesses":
-            config.harnesses = (
+        elif norm_key == "agents":
+            config.agents = (
                 [v.strip() for v in value.split(",")] if value.lower() != "none" else []
             )
         elif norm_key == "sync_mode":
@@ -82,7 +82,7 @@ def config_set(
             print(f"[red]Unknown config key: {key}[/red]")
             raise typer.Exit(code=1)
         save_config(config)
-        print(f"Set {key} to {value}")
+        print(f"Set {norm_key} to {value}")
     except ValueError:
         print(f"[red]Invalid value for {key}: {value}[/red]")
         raise typer.Exit(code=1)
@@ -96,17 +96,17 @@ def config_unset(key: str = typer.Argument(..., help="Config key to unset")):
     key_map = {
         "sync-mode": "sync_mode",
         "sync_mode": "sync_mode",
-        "agents": "harnesses",
+        "harnesses": "agents",
     }
     norm_key = key_map.get(key, key)
     if norm_key == "scope":
         config.scope = ScopeType.USER
-    elif norm_key == "harnesses":
-        config.harnesses = []
+    elif norm_key == "agents":
+        config.agents = []
     elif norm_key == "sync_mode":
         config.sync_mode = SyncMode.LINK
     else:
         print(f"[red]Unknown config key: {key}[/red]")
         raise typer.Exit(code=1)
     save_config(config)
-    print(f"Unset {key} (reverted to default)")
+    print(f"Unset {norm_key} (reverted to default)")

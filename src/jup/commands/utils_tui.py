@@ -59,7 +59,7 @@ def render_skill_line(
     width: int = 44,
     scope: str = "",
     category: str = "",
-    harnesses: Optional[List[str]] = None,
+    agents: Optional[List[str]] = None,
 ) -> str:
     """Render a single line for a skill list in the TUI with multiple columns."""
     prefix = "[x]" if is_selected else "[ ]"
@@ -72,7 +72,7 @@ def render_skill_line(
     cat_short = (category[:3].upper() if category else "---").ljust(3)
 
     # Agent count
-    agent_count = str(len(harnesses)) if harnesses else "0"
+    agent_count = str(len(agents)) if agents else "0"
 
     # Colorize
     scope_colored = f"<ansiyellow>{scope_char}</ansiyellow>"

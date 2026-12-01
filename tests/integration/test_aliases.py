@@ -22,25 +22,25 @@ def test_ls_skills_alias(mock_jup_dir):
 def test_agent_alias(mock_jup_dir):
     result = runner.invoke(app, ["agent", "list"])
     assert result.exit_code == 0
-    assert "Harness Providers" in result.stdout
+    assert "Agent Providers" in result.stdout
 
 
 def test_agents_alias(mock_jup_dir):
     result = runner.invoke(app, ["agents", "list"])
     assert result.exit_code == 0
-    assert "Harness Providers" in result.stdout
+    assert "Agent Providers" in result.stdout
 
 
 def test_ls_agents_alias(mock_jup_dir):
     result = runner.invoke(app, ["ls", "agents"])
     assert result.exit_code == 0
-    assert "Harness Providers" in result.stdout
+    assert "Agent Providers" in result.stdout
 
 
 def test_ls_agent_alias(mock_jup_dir):
     result = runner.invoke(app, ["ls", "agent"])
     assert result.exit_code == 0
-    assert "Harness Providers" in result.stdout
+    assert "Agent Providers" in result.stdout
 
 
 def test_ls_config_alias(mock_jup_dir):

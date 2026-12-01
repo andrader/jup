@@ -45,7 +45,7 @@ To maintain high standards for the `jup` codebase and its evolution, the followi
         *   `src/jup/core/lock.py`: Atomic file locking for state management.
     *   `src/jup/commands/`: CLI command implementation modules (decoupled from business logic).
     *   `src/jup/config.py`: Handles `~/.jup` persistence, config files, and the skills lockfile with atomic writes.
-    *   `src/jup/models.py`: Defines Pydantic models for configuration, skill sources, and the `DEFAULT_HARNESSES` registry.
+    *   `src/jup/models.py`: Defines Pydantic models for configuration, skill sources, and the `DEFAULT_AGENTS` registry.
     *   **Internal Storage:** Skills are cached/stored in `~/.jup/skills/` before being synced.
 
 ## Mandates & Core Workflows
@@ -73,7 +73,7 @@ To maintain high standards for the `jup` codebase and its evolution, the followi
 - **Skill Structure:** `jup` expects a directory containing a `SKILL.md` file. It supports `skills/*/SKILL.md` discovery.
 - **Sync Behavior:** `sync` only manages entries in the lockfile. It does not preserve arbitrary manual edits inside managed target directories.
 - **Sync Mode:** The `sync-mode` alias in the CLI maps to `sync_mode` in the config model.
-- **Harness Registry:** Supported harnesses: Gemini, Copilot, Claude, Cursor, Codex, Antigravity. Defined in `src/jup/models.py`.
+- **Agent Registry:** Supported agentes: Gemini, Copilot, Claude, Cursor, Codex, Antigravity. Defined in `src/jup/models.py`.
 - **Scope:** Terminology renamed from `global` to `user`. Backward compatibility is maintained via Pydantic validators.
 - **Path Consistency:** Ensure that `list`, `sync`, and `remove` commands use `get_scope_dir` directly for the default target.
 

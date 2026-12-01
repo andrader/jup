@@ -3,7 +3,7 @@ import contextlib
 import tempfile
 import os
 from rich import print
-from .models import DEFAULT_HARNESSES, HarnessConfig, JupConfig, SkillsLock
+from .models import DEFAULT_AGENTS, AgentProvider, JupConfig, SkillsLock
 from .core.lock import LockFileManager
 
 JUP_CONFIG_DIR = Path(os.getenv("JUP_CONFIG_DIR", Path.home() / ".jup"))
@@ -44,28 +44,28 @@ def save_config(config: JupConfig):
         print(f"[red]Error: Failed to save config: {e}[/red]")
 
 
-def get_all_harnesses(config: JupConfig) -> dict[str, HarnessConfig]:
-    """Merge default harnesses with custom providers from config."""
-    all_harnesses = DEFAULT_HARNESSES.copy()
-    if config.custom_harnesses:
-        all_harnesses.update(config.custom_harnesses)
-    return all_harnesses
+def get_all_agents(config: JupConfig) -> dict[str, AgentProvider]:
+    """Merge default agents with custom providers from config."""
+    all_agents = DEFAULT_AGENTS.copy()
+    if config.custom_agents:
+        all_agents.update(config.custom_agents)
+    return all_agents
 
 
-def get_scope_dir(config: JupConfig, harness_name: str | None = None) -> Path:
+def get_scope_dir(config: JupConfig, agent_name: str | None = None) -> Path:
     """
-    Return the skills directory for the given config and optional harness.
+    Return the skills directory for the given config and optional agent.
     """
-    all_harnesses = get_all_harnesses(config)
-    harness_key = (
-        harness_name if harness_name and harness_name in all_harnesses else ".agents"
+    all_agents = get_all_agents(config)
+    agent_key = (
+        agent_name if agent_name and agent_name in all_agents else ".agents"
     )
-    harness_config = all_harnesses[harness_key]
+    agent_config = all_agents[agent_key]
 
     if config.scope == "local":
-        return Path(harness_config.local_location).expanduser().resolve()
+        return Path(agent_config.local_location).expanduser().resolve()
 
-    return Path(harness_config.global_location).expanduser().resolve()
+    return Path(agent_config.global_location).expanduser().resolve()
 
 
 def get_skills_storage_dir() -> Path:
@@ -132,3 +132,34 @@ def save_skills_lock(config: JupConfig, lock: SkillsLock):
         )
     except Exception as e:
         print(f"[red]Error: Failed to save skills lock: {e}[/red]")
+
+
+def relativize_path(config: JupConfig, path_str: str) -> str:
+    """Convert absolute path to relative path if in local scope."""
+    if config.scope != "local":
+        return path_str
+
+    try:
+        path = Path(path_str).expanduser().resolve()
+        scope_dir = get_scope_dir(config)
+        # Use os.path.relpath to get a clean relative path string
+        return os.path.relpath(path, scope_dir)
+    except (ValueError, OSError, RuntimeError):
+        return path_str
+
+
+def resolve_path(config: JupConfig, path_str: str) -> str:
+    """Resolve relative path to absolute path if in local scope."""
+    if config.scope != "local":
+        return path_str
+
+    path = Path(path_str)
+    if path.is_absolute():
+        return path_str
+
+    try:
+        scope_dir = get_scope_dir(config)
+        # If it's relative, it's relative to scope_dir
+        return str((scope_dir / path).resolve())
+    except (ValueError, OSError, RuntimeError):
+        return path_str

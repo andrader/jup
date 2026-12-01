@@ -134,14 +134,41 @@ def extract_skill_description(skill_md_content: str) -> str:
     return ""
 
 
-def is_path_in_harness_dir(path: Path, config) -> str | None:
+def is_path_in_agent_dir(path: Path, config) -> str | None:
     resolved_path = path.resolve()
-    from ..config import get_all_harnesses
+    from ..config import get_all_agents
 
-    all_harnesses = get_all_harnesses(config)
-    for name, harness in all_harnesses.items():
-        for loc in [harness.global_location, harness.local_location]:
-            harness_path = Path(loc).expanduser().resolve()
-            if resolved_path == harness_path or harness_path in resolved_path.parents:
+    all_agents = get_all_agents(config)
+    for name, agent in all_agents.items():
+        for loc in [agent.global_location, agent.local_location]:
+            agent_path = Path(loc).expanduser().resolve()
+            if resolved_path == agent_path or agent_path in resolved_path.parents:
                 return name
     return None
+
+
+def apply_scope_flags(
+    config,
+    user: bool,
+    local: bool,
+    scope: Optional[str] = None,
+) -> None:
+    """
+    Apply --user and --local flags to the config.scope.
+    Handles mutual exclusivity check and precedence.
+    """
+    import typer
+    from rich import print
+    from ..models import ScopeType
+
+    if user and local:
+        print("[red]Error: --user and --local are mutually exclusive[/red]")
+        raise typer.Exit(code=1)
+
+    if user:
+        config.scope = ScopeType.USER
+    elif local:
+        config.scope = ScopeType.LOCAL
+    elif scope:
+        # Map string/ScopeType to ScopeType
+        config.scope = ScopeType(scope)

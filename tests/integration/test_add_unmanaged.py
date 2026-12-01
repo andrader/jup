@@ -7,27 +7,27 @@ from jup.core.constants import LOCAL_SOURCE_TYPE
 runner = CliRunner()
 
 
-def test_add_detects_and_moves_harness_dir_source(isolated_env):
+def test_add_detects_and_moves_agent_dir_source(isolated_env):
     # isolated_env already mocks JUP_CONFIG_DIR and HOME
-    harness_dir = Path("harness_global").resolve()
-    harness_dir.mkdir(parents=True)
+    agent_dir = Path("agent_global").resolve()
+    agent_dir.mkdir(parents=True)
 
-    local_harness_dir = Path("harness_local").resolve()
-    local_harness_dir.mkdir(parents=True)
+    local_agent_dir = Path("agent_local").resolve()
+    local_agent_dir.mkdir(parents=True)
 
-    # Create a skill inside the harness dir
-    skill_dir = harness_dir / "unmanaged-skill"
+    # Create a skill inside the agent dir
+    skill_dir = agent_dir / "unmanaged-skill"
     skill_dir.mkdir()
     (skill_dir / "SKILL.md").write_text("info")
 
-    # Set up config with the harness dir
+    # Set up config with the agent dir
     config = get_config()
-    from jup.models import HarnessConfig
+    from jup.models import AgentProvider
 
-    config.custom_harnesses[".agents"] = HarnessConfig(
+    config.custom_agents[".agents"] = AgentProvider(
         name=".agents",
-        global_location=str(harness_dir),
-        local_location=str(local_harness_dir),
+        global_location=str(agent_dir),
+        local_location=str(local_agent_dir),
     )
     import jup.config
 
@@ -37,7 +37,7 @@ def test_add_detects_and_moves_harness_dir_source(isolated_env):
     result = runner.invoke(app, ["add", str(skill_dir)], input="y\n")
 
     assert result.exit_code == 0
-    assert "Source is inside a harness directory" in result.stdout
+    assert "Source is inside an agent directory" in result.stdout
     assert "Moving to" in result.stdout
 
     # Verify it moved
@@ -52,25 +52,25 @@ def test_add_detects_and_moves_harness_dir_source(isolated_env):
     assert lock.sources[str(storage_dir)].source_type == LOCAL_SOURCE_TYPE
 
 
-def test_add_detects_but_keeps_harness_dir_source(isolated_env):
-    harness_dir = Path("harness_global").resolve()
-    harness_dir.mkdir(parents=True)
+def test_add_detects_but_keeps_agent_dir_source(isolated_env):
+    agent_dir = Path("agent_global").resolve()
+    agent_dir.mkdir(parents=True)
 
-    local_harness_dir = Path("harness_local").resolve()
-    local_harness_dir.mkdir(parents=True)
+    local_agent_dir = Path("agent_local").resolve()
+    local_agent_dir.mkdir(parents=True)
 
-    # Create a skill inside the harness dir
-    skill_dir = harness_dir / "unmanaged-skill"
+    # Create a skill inside the agent dir
+    skill_dir = agent_dir / "unmanaged-skill"
     skill_dir.mkdir()
     (skill_dir / "SKILL.md").write_text("info")
 
     config = get_config()
-    from jup.models import HarnessConfig
+    from jup.models import AgentProvider
 
-    config.custom_harnesses[".agents"] = HarnessConfig(
+    config.custom_agents[".agents"] = AgentProvider(
         name=".agents",
-        global_location=str(harness_dir),
-        local_location=str(local_harness_dir),
+        global_location=str(agent_dir),
+        local_location=str(local_agent_dir),
     )
     import jup.config
 
@@ -80,7 +80,7 @@ def test_add_detects_but_keeps_harness_dir_source(isolated_env):
     result = runner.invoke(app, ["add", str(skill_dir)], input="n\n")
 
     assert result.exit_code == 0
-    assert "Source is inside a harness directory" in result.stdout
+    assert "Source is inside an agent directory" in result.stdout
 
     # Verify it did NOT move
     assert skill_dir.exists()

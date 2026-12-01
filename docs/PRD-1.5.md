@@ -3,7 +3,7 @@
 ## Problem Statement
 
 Users are experiencing confusion and data-loss risks due to:
-1.  **Confusing Terminology**: Terms like "Harness", "Agent", and "Provider" are used inconsistently across the CLI and documentation.
+1.  **Confusing Terminology**: Terms like "Agent", "Agent", and "Provider" are used inconsistently across the CLI and documentation.
 2.  **Scope Inconsistency**: Critical commands like `remove` do not support scope flags (`--user`/--local`), making local project management impossible.
 3.  **Destructive Deduplication**: Adding overlapping skill sources (e.g., a specific skill vs. a collection from the same repo) causes accidental deletion of stored files.
 4.  **Amnesic Sync**: The `sync` command fails to clean up orphaned symlinks when skills are removed from the lockfile or agents are deactivated.
@@ -15,7 +15,7 @@ Jup 1.5 transforms the tool from a simple "copy-paste" assistant into a **State 
 
 ## User Stories
 
-1.  As an agent developer, I want to use the term `agent` instead of `harness` in all CLI commands, so that the tool's purpose is immediately clear.
+1.  As an agent developer, I want to use the term `agent` instead of `agent` in all CLI commands, so that the tool's purpose is immediately clear.
 2.  As a project lead, I want `jup` to store local paths relative to the project root in the lockfile, so that my team can share the same `skills.lock` across different machines.
 3.  As a power user, I want to use `--user` or `--local` on *any* management command (add, remove, list, sync), so I have absolute control over which scope I am modifying.
 4.  As a user, I want `jup` to detect if I'm adding a skill from a repo that's already managed, so that it doesn't delete my existing files or create duplicate entries.
@@ -26,9 +26,9 @@ Jup 1.5 transforms the tool from a simple "copy-paste" assistant into a **State 
 ## Implementation Decisions
 
 ### 1. Terminology Refactoring
--   Rename internal `Harness` models to `AgentProvider`.
+-   Rename internal `Agent` models to `AgentProvider`.
 -   Update all CLI help text, aliases, and command parameters to prefer `agent`.
--   Maintain backward compatibility for `harness` configuration keys but mark them as deprecated.
+-   Maintain backward compatibility for `agent` configuration keys but mark them as deprecated.
 
 ### 2. Scope Standardization
 -   Modify `add`, `remove`, `list`, and `sync` to support explicit `--user` and `--local` flags.
@@ -65,5 +65,5 @@ Jup 1.5 transforms the tool from a simple "copy-paste" assistant into a **State 
 
 ## Further Notes
 
--   The transition from `harness` to `agent` should be handled gracefully in the TUI as well.
+-   The transition from `agent` to `agent` should be handled gracefully in the TUI as well.
 -   `jup agent` should be the preferred command for managing providers.

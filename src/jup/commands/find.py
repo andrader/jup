@@ -19,6 +19,9 @@ from .utils_tui import (
 )
 
 
+from ..models import ScopeType
+
+
 def find_skills(
     query: str = typer.Argument(..., help="Search query for the skills registry"),
     limit: int = typer.Option(
@@ -29,6 +32,21 @@ def find_skills(
     ),
     interactive: bool = typer.Option(
         False, "--interactive", "-it", help="Run in interactive mode to install skills"
+    ),
+    scope: ScopeType = typer.Option(
+        None,
+        "--scope",
+        help="Target scope (user or local)",
+    ),
+    user: bool = typer.Option(
+        False,
+        "--user",
+        help="Force user (global) scope",
+    ),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Force local project scope",
     ),
     verbose: bool = False,
 ):

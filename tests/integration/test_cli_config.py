@@ -2,7 +2,7 @@ import pytest
 from typer.testing import CliRunner
 from unittest.mock import patch
 from jup.main import app
-from jup.models import HarnessConfig
+from jup.models import AgentProvider
 
 runner = CliRunner()
 
@@ -12,8 +12,8 @@ def mock_jup_dir(tmp_path):
     jup_dir = tmp_path / ".jup"
     jup_dir.mkdir()
 
-    mock_harnesses = {
-        ".agents": HarnessConfig(
+    mock_agents = {
+        ".agents": AgentProvider(
             name=".agents",
             global_location=str(tmp_path / "global"),
             local_location=str(tmp_path / "local"),
@@ -21,8 +21,8 @@ def mock_jup_dir(tmp_path):
     }
 
     with patch("jup.config.JUP_CONFIG_DIR", jup_dir):
-        with patch("jup.config.DEFAULT_HARNESSES", mock_harnesses):
-            with patch("jup.models.DEFAULT_HARNESSES", mock_harnesses):
+        with patch("jup.config.DEFAULT_AGENTS", mock_agents):
+            with patch("jup.models.DEFAULT_AGENTS", mock_agents):
                 yield jup_dir
 
 
@@ -41,21 +41,21 @@ def test_config_set_scope(mock_jup_dir):
     assert result.stdout.strip() == "local"
 
 
-def test_config_set_harnesses(mock_jup_dir):
-    result = runner.invoke(app, ["config", "set", "harnesses", "gemini,copilot"])
+def test_config_set_agents(mock_jup_dir):
+    result = runner.invoke(app, ["config", "set", "agents", "gemini,copilot"])
     assert result.exit_code == 0
-    assert "Set harnesses to gemini,copilot" in result.stdout
+    assert "Set agents to gemini,copilot" in result.stdout
 
-    result = runner.invoke(app, ["config", "get", "harnesses"])
+    result = runner.invoke(app, ["config", "get", "agents"])
     assert result.stdout.strip() == "gemini,copilot"
 
 
-def test_config_unset_harnesses(mock_jup_dir):
-    runner.invoke(app, ["config", "set", "harnesses", "gemini"])
-    result = runner.invoke(app, ["config", "unset", "harnesses"])
+def test_config_unset_agents(mock_jup_dir):
+    runner.invoke(app, ["config", "set", "agents", "gemini"])
+    result = runner.invoke(app, ["config", "unset", "agents"])
     assert result.exit_code == 0
 
-    result = runner.invoke(app, ["config", "get", "harnesses"])
+    result = runner.invoke(app, ["config", "get", "agents"])
     assert result.stdout.strip() == "none"
 
 

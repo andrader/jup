@@ -5,17 +5,34 @@ import typer
 from rich import print
 
 from ..config import (
-    get_all_harnesses,
+    get_all_agents,
     get_config,
     get_scope_dir,
     skills_lock_session,
+    relativize_path,
+    resolve_path,
 )
-from ..context import verbose_state
-from ..core.filesystem import rel_home
+from ..models import ScopeType
+from .utils import apply_scope_flags
 
 
 def remove_skill(
     target: str = typer.Argument(..., help="Skill name or repository (owner/repo)"),
+    scope: ScopeType = typer.Option(
+        None,
+        "--scope",
+        help="Target scope (user or local)",
+    ),
+    user: bool = typer.Option(
+        False,
+        "--user",
+        help="Force user (global) scope",
+    ),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Force local project scope",
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation"),
     verbose: bool = False,
 ):
@@ -29,6 +46,9 @@ def remove_skill(
         typer.confirm(f"Are you sure you want to remove {target}?", abort=True)
 
     config = get_config()
+
+    apply_scope_flags(config, user, local, scope)
+
     with skills_lock_session(config) as lock:
         repo_to_remove = None
         skill_to_remove = None
@@ -36,11 +56,21 @@ def remove_skill(
         if target in lock.sources:
             repo_to_remove = target
         else:
-            maybe_local_target = Path(target).expanduser()
-            if maybe_local_target.exists():
-                resolved_target = str(maybe_local_target.resolve())
-                if resolved_target in lock.sources:
-                    repo_to_remove = resolved_target
+            # Try relativized version of target if it's a path
+            rel_target = relativize_path(config, target)
+            if rel_target in lock.sources:
+                repo_to_remove = rel_target
+            else:
+                maybe_local_target = Path(target).expanduser()
+                if maybe_local_target.exists():
+                    resolved_target = str(maybe_local_target.resolve())
+                    if resolved_target in lock.sources:
+                        repo_to_remove = resolved_target
+                    else:
+                        # Try relative version of the resolved absolute path
+                        rel_resolved = relativize_path(config, resolved_target)
+                        if rel_resolved in lock.sources:
+                            repo_to_remove = rel_resolved
 
             # Search for skill name
             if not repo_to_remove:
@@ -61,14 +91,14 @@ def remove_skill(
         scope_dir = get_scope_dir(config)
         default_skills_dir = scope_dir
         targets.append(default_skills_dir)
-        all_harnesses = get_all_harnesses(config)
-        for harness_name in config.harnesses:
-            if harness_name in all_harnesses:
-                harness = all_harnesses[harness_name]
+        all_agents = get_all_agents(config)
+        for agent_name in config.agents:
+            if agent_name in all_agents:
+                agent = all_agents[agent_name]
                 loc = (
-                    harness.local_location
+                    agent.local_location
                     if config.scope == "local"
-                    else harness.global_location
+                    else agent.global_location
                 )
                 targets.append(Path(loc).expanduser().resolve())
 

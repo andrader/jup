@@ -12,102 +12,21 @@ from rich import print
 from ..config import (
     get_config,
     get_skills_storage_dir,
+    get_skills_lock,
     skills_lock_session,
+    relativize_path,
+    resolve_path,
 )
 from ..context import verbose_state
 from ..models import SkillSource, ScopeType
 from ..core.filesystem import rel_home, validate_path
 from ..core.constants import GH_PREFIX, LOCAL_SOURCE_TYPE, GITHUB_SOURCE_TYPE
+from ..core.identity import OriginIdentityService, OriginIdentity
 from ..core.git import run_git_clone
 from .utils import (
-    is_path_in_harness_dir,
+    is_path_in_agent_dir,
+    apply_scope_flags,
 )
-
-
-def parse_repo_arg(repo_arg: str):
-    """
-    Parses the repo argument.
-    Supports:
-    - https://github.com/owner/repo
-    - https://github.com/owner/repo/tree/main/path/to/skill
-    - owner/repo
-    - owner/repo/path/to/skill
-    - @version suffix on any of the above
-    Returns (owner, repo, path, version, is_url) or None if local.
-    """
-    if not repo_arg:
-        return None
-
-    # 1. Detect and ignore git SSH URLs (e.g. git@github.com:owner/repo.git)
-    if (
-        "@" in repo_arg
-        and ":" in repo_arg
-        and not repo_arg.startswith(("http", "ssh://"))
-    ):
-        return None
-
-    # 2. Extract version suffix (if any)
-    # We split only the LAST @ to avoid confusion with usernames in URLs
-    # and to handle cases like owner/repo@v1 correctly.
-    version = None
-    if "@" in repo_arg and not repo_arg.startswith("@"):
-        is_url = "://" in repo_arg
-        # If it's a URL, only extract if it's NOT a /tree/ URL (where branch is already present)
-        # OR if the @ is at the very end (explicit version override)
-        if not is_url or "/tree/" not in repo_arg:
-            parts = repo_arg.rsplit("@", 1)
-            # If the part after @ contains /, it's probably not a version suffix but part of a path
-            if "/" not in parts[1]:
-                repo_arg = parts[0]
-                version = parts[1]
-
-    # 3. Handle SSH and HTTP URLs
-    if repo_arg.startswith(("http://", "https://", "ssh://")):
-        parsed = urllib.parse.urlparse(repo_arg)
-        # Handle userinfo in netloc (e.g. git@github.com)
-        netloc = parsed.netloc
-        if "@" in netloc:
-            netloc = netloc.split("@")[-1]
-        # Handle port in netloc (e.g. github.com:443)
-        if ":" in netloc:
-            netloc = netloc.split(":")[0]
-
-        if netloc == "github.com":
-            # Normalize path: remove redundant slashes and ..
-            path_parts = [p for p in parsed.path.split("/") if p and p != ".."]
-            if len(path_parts) >= 2:
-                owner = path_parts[0]
-                repo = path_parts[1]
-                if repo.endswith(".git"):
-                    repo = repo[:-4]
-                subpath = None
-                if len(path_parts) > 4 and path_parts[2] == "tree":
-                    subpath = "/".join(path_parts[4:])
-                    if not version:
-                        version = path_parts[3]
-                return owner, repo, subpath, version, True
-        return None  # Not a supported GitHub URL
-
-    # 4. Handle shorthand owner/repo or local paths
-    # Normalize: strip only trailing slashes and collapse multiple slashes and strip ..
-    repo_arg_norm = "/".join(p for p in repo_arg.split("/") if p and p != "..")
-    if repo_arg.startswith("/"):
-        return None  # Absolute path is always local
-
-    parts = repo_arg_norm.split("/")
-    if len(parts) >= 2:
-        # Check if it exists locally FIRST to allow local shadowing if intended
-        # but only if it's a valid local path.
-        if Path(repo_arg).expanduser().exists():
-            return None
-
-        owner = parts[0]
-        repo = parts[1]
-        subpath = "/".join(parts[2:]) if len(parts) > 2 else None
-        return owner, repo, subpath, version, False
-
-    return None
-
 
 def inject_metadata(skill_md_path: Path, repo_url: str, version: Optional[str]):
     if not skill_md_path.exists():
@@ -175,12 +94,22 @@ def add_skill(
         None,
         "--agent",
         "-a",
-        help="Comma-separated agents to install to (overrides config.harnesses)",
+        help="Comma-separated agents to install to (overrides config.agents)",
     ),
     scope: ScopeType = typer.Option(
         None,
         "--scope",
         help="Target scope (user or local)",
+    ),
+    user: bool = typer.Option(
+        False,
+        "--user",
+        help="Force user (global) scope",
+    ),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Force local project scope",
     ),
     custom_dir: str = typer.Option(
         None,
@@ -203,25 +132,69 @@ def add_skill(
     target_dir: Path | None = None
     config = get_config()
 
-    if scope:
-        config.scope = scope
+    apply_scope_flags(config, user, local, scope)
+
     if agent:
-        config.harnesses = [a.strip() for a in agent.split(",")]
+        config.agents = [a.strip() for a in agent.split(",")]
 
-    parsed_repo = parse_repo_arg(repo)
-    if not parsed_repo:
-        local_path = Path(repo).expanduser()
-        if not local_path.exists() or not local_path.is_dir():
-            print(
-                f"[red]Local source must be an existing directory or invalid repo format: {repo}[/red]"
-            )
-            raise typer.Exit(code=1)
+    try:
+        identity = OriginIdentityService.canonicalize(repo)
+    except ValueError as e:
+        print(f"[red]{e}[/red]")
+        raise typer.Exit(code=1)
 
-        resolved_local = local_path.resolve()
-        harness_name = is_path_in_harness_dir(resolved_local, config)
-        if harness_name:
+    if path:
+        identity.subpath = path
+
+    source_key = identity.key
+    source_type = identity.source_type
+
+    if source_type == LOCAL_SOURCE_TYPE:
+        identity.identifier = relativize_path(config, identity.identifier)
+        source_key = identity.key
+
+    # Handle Category Hijacking: Move physical files if category changed
+    lock = get_skills_lock(config)
+    if source_key in lock.sources:
+        old_source = lock.sources[source_key]
+        if old_source.category != category:
+            storage_base = get_skills_storage_dir()
+            old_path = None
+            if old_source.source_type == GITHUB_SOURCE_TYPE and old_source.repo:
+                o, r = old_source.repo.split("/", 1)
+                old_path = storage_base / old_source.category / GH_PREFIX / o / r
+                if old_source.version:
+                    old_path = old_path.with_name(f"{r}-{old_source.version}")
+            elif old_source.source_type == LOCAL_SOURCE_TYPE and old_source.source_path:
+                if str(storage_base) in old_source.source_path:
+                    old_path = Path(old_source.source_path)
+
+            if old_path and old_path.exists():
+                new_path = None
+                if old_source.source_type == GITHUB_SOURCE_TYPE and old_source.repo:
+                    o, r = old_source.repo.split("/", 1)
+                    new_path = storage_base / category / GH_PREFIX / o / r
+                    if old_source.version:
+                        new_path = new_path.with_name(f"{r}-{old_source.version}")
+                elif old_source.source_type == LOCAL_SOURCE_TYPE:
+                    new_path = storage_base / category / old_path.name
+
+                if new_path and old_path != new_path:
+                    print(f"Moving category: [yellow]{old_source.category}[/yellow] -> [green]{category}[/green]")
+                    new_path.parent.mkdir(parents=True, exist_ok=True)
+                    if new_path.exists():
+                        shutil.rmtree(new_path)
+                    shutil.move(str(old_path), str(new_path))
+                    if old_source.source_type == LOCAL_SOURCE_TYPE:
+                        identity.identifier = str(new_path)
+                        source_key = identity.key
+
+    if source_type == LOCAL_SOURCE_TYPE:
+        resolved_local = Path(resolve_path(config, identity.identifier))
+        agent_name = is_path_in_agent_dir(resolved_local, config)
+        if agent_name:
             print(
-                f"[yellow]Source is inside a harness directory ({harness_name}).[/yellow]"
+                f"[yellow]Source is inside an agent directory ({agent_name}).[/yellow]"
             )
             if typer.confirm(
                 "Move to central storage? (Recommended for management)", default=True
@@ -237,9 +210,8 @@ def add_skill(
                     new_path.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(resolved_local), str(new_path))
                     resolved_local = new_path
-
-        source_type = LOCAL_SOURCE_TYPE
-        source_key = str(resolved_local)
+                    identity.identifier = str(resolved_local)
+                    source_key = identity.key
 
         if (resolved_local / "SKILL.md").exists():
             source_layout = "single"
@@ -257,19 +229,12 @@ def add_skill(
             raise typer.Exit(code=1)
         version_resolved = None
         repo_url = None
+        owner, repo_name = None, None
     else:
-        owner, repo_name, parsed_path, version_resolved, is_url = parsed_repo
+        owner, repo_name = identity.identifier.split("/", 1)
         repo_url = f"https://github.com/{owner}/{repo_name}.git"
-
-        if parsed_path and not path:
-            path = parsed_path
-
-        # Normalize case for keys to avoid duplicates
-        source_key = f"{owner.lower()}/{repo_name.lower()}"
-        if path:
-            source_key += f"/{path}"
-        if version_resolved:
-            source_key += f"@{version_resolved}"
+        version_resolved = identity.version
+        path = identity.subpath
 
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
@@ -330,8 +295,7 @@ def add_skill(
                 print("[red]No skills found matching selection.[/red]")
                 raise typer.Exit(code=1)
 
-            if target_dir.exists():
-                shutil.rmtree(target_dir)
+            # NON-DESTRUCTIVE: Ensure target_dir exists instead of rmtree
             target_dir.mkdir(parents=True, exist_ok=True)
 
             for skill in found_skills:
@@ -340,9 +304,8 @@ def add_skill(
                     if source_layout == "collection"
                     else target_dir
                 )
-                if source_layout == "single" and target_dir.exists():
-                    shutil.rmtree(target_dir)  # clear if exist
-                shutil.copytree(skill, dest_skill_dir)
+                # Use dirs_exist_ok=True to allow merging into existing directories
+                shutil.copytree(skill, dest_skill_dir, dirs_exist_ok=True)
                 inject_metadata(dest_skill_dir / "SKILL.md", repo_url, version_resolved)
 
             if source_layout == "single":
@@ -350,19 +313,53 @@ def add_skill(
                 found_skills = [target_dir]
 
     with skills_lock_session(config) as lock:
-        lock.sources[source_key] = SkillSource(
-            repo=f"{owner.lower()}/{repo_name.lower()}"
-            if source_type == GITHUB_SOURCE_TYPE
-            else None,
-            source_type=source_type,
-            source_path=source_key if source_type == LOCAL_SOURCE_TYPE else None,
-            source_layout=source_layout,
-            category=category,
-            skills=[skill.name for skill in found_skills],
-            version=version_resolved,
-            source=repo_url if source_type == GITHUB_SOURCE_TYPE else source_key,
-            last_updated=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        )
+        # Check for related sources to handle promotion/merging
+        new_skills = [skill.name for skill in found_skills]
+        
+        # If we have an exact match, merge
+        if source_key in lock.sources:
+            existing = lock.sources[source_key]
+            merged_skills = sorted(list(set(existing.skills + new_skills)))
+            existing.skills = merged_skills
+            existing.last_updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            existing.category = category
+        else:
+            # Check for overlapping sources (e.g. subpath of existing or parent path of existing)
+            to_remove = []
+            for k, s in lock.sources.items():
+                if s.source_type != source_type:
+                    continue
+                
+                # For GitHub, check identifier (owner/repo) and version
+                if source_type == GITHUB_SOURCE_TYPE:
+                    if s.repo == identity.identifier and s.version == identity.version:
+                        # They are related. Check if one is a subset of another.
+                        # Actually, if they share the same repo and version, we might want to merge them
+                        # if they share the same category (and thus target_dir).
+                        if s.category == category:
+                            new_skills.extend(s.skills)
+                            to_remove.append(k)
+                elif source_type == LOCAL_SOURCE_TYPE:
+                    # For local, check if paths overlap
+                    if s.source_path == identity.identifier:
+                        if s.category == category:
+                            new_skills.extend(s.skills)
+                            to_remove.append(k)
+
+            for k in to_remove:
+                del lock.sources[k]
+
+            lock.sources[source_key] = SkillSource(
+                repo=identity.identifier if source_type == GITHUB_SOURCE_TYPE else None,
+                source_type=source_type,
+                source_path=identity.identifier if source_type == LOCAL_SOURCE_TYPE else None,
+                source_layout=source_layout,
+                category=category,
+                skills=sorted(list(set(new_skills))),
+                version=version_resolved,
+                source=repo_url if source_type == GITHUB_SOURCE_TYPE else source_key,
+                last_updated=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            )
 
     if source_type == LOCAL_SOURCE_TYPE:
         print(

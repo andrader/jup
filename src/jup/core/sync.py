@@ -4,11 +4,12 @@ from pathlib import Path
 from typing import Optional, List, Callable
 
 from ..config import (
-    get_all_harnesses,
+    get_all_agents,
     get_config,
     get_scope_dir,
     get_skills_storage_dir,
     skills_lock_session,
+    resolve_path,
 )
 from ..models import SyncMode, JupConfig, SkillsLock
 from .filesystem import rel_home, validate_path
@@ -106,6 +107,8 @@ def _sync_with_lock(
                         / owner
                         / repo_name
                     )
+                    if source.version:
+                        storage_dir = storage_dir.with_name(f"{repo_name}-{source.version}")
 
                 if storage_dir.exists() and (storage_dir / ".git").exists():
                     if verbose:
@@ -125,7 +128,7 @@ def _sync_with_lock(
 
     # Target directories
     targets = []
-    all_harnesses = get_all_harnesses(config)
+    all_agents = get_all_agents(config)
 
     if custom_dir:
         targets.append(Path(custom_dir).expanduser().resolve())
@@ -134,21 +137,23 @@ def _sync_with_lock(
         default_skills_dir = scope_dir
         targets.append(default_skills_dir)
 
-        # Harness directories
-        for harness_name in config.harnesses:
-            if harness_name in all_harnesses:
-                harness = all_harnesses[harness_name]
+        # Agent directories
+        for agent_name in config.agents:
+            if agent_name in all_agents:
+                agent = all_agents[agent_name]
                 # Use global/local location based on scope
                 loc = (
-                    harness.local_location
+                    agent.local_location
                     if config.scope == "local"
-                    else harness.global_location
+                    else agent.global_location
                 )
                 targets.append(Path(loc).expanduser().resolve())
             else:
                 _log(
-                    f"[yellow]Warning: Unknown harness '{harness_name}'. Skipping.[/yellow]"
+                    f"[yellow]Warning: Unknown agent '{agent_name}'. Skipping.[/yellow]"
                 )
+
+    print(f"DEBUG: targets={targets}")
 
     # Deduplicate targets while preserving order (optional, but good for consistent logging)
     seen = set()
@@ -160,14 +165,14 @@ def _sync_with_lock(
             deduped_targets.append(t)
     targets = deduped_targets
 
-    # Identify directories of inactive harnesses to clean up
+    # Identify directories of inactive agents to clean up
     active_target_paths = seen  # already resolved set
     inactive_targets = []
-    for harness_name, harness in all_harnesses.items():
+    for agent_name, agent in all_agents.items():
         loc = (
-            harness.local_location
+            agent.local_location
             if config.scope == "local"
-            else harness.global_location
+            else agent.global_location
         )
         p = Path(loc).expanduser().resolve()
         if p.exists() and p.resolve() not in active_target_paths:
@@ -183,12 +188,12 @@ def _sync_with_lock(
             )
             continue
 
-    # 1. Clean up managed skills from inactive harnesses and removed skills
+    # 1. Clean up managed skills from inactive agents and removed skills
     all_managed_skills = set()
     for source in lock.sources.values():
         all_managed_skills.update(source.skills)
 
-    # Clean inactive harnesses
+    # Clean inactive agents
     removed_from_inactive = 0
     for it in inactive_targets:
         for skill in all_managed_skills:
@@ -199,7 +204,7 @@ def _sync_with_lock(
                     # For safety, only remove if matched a managed skill
                     if verbose:
                         _log(
-                            f"🧹 Removing [cyan]{skill}[/cyan] from inactive harness [yellow]{rel_home(it)}[/yellow]"
+                            f"🧹 Removing [cyan]{skill}[/cyan] from inactive agent [yellow]{rel_home(it)}[/yellow]"
                         )
                     if skill_path.is_symlink() or skill_path.is_file():
                         skill_path.unlink()
@@ -215,7 +220,32 @@ def _sync_with_lock(
 
     if removed_from_inactive > 0 and verbose:
         _log(
-            f"🧹 Cleaned {removed_from_inactive} skills from {len(inactive_targets)} inactive harness directories."
+            f"🧹 Cleaned {removed_from_inactive} skills from {len(inactive_targets)} inactive agent directories."
+        )
+
+    # 1.5. Clean up orphaned skills from active target directories
+    removed_orphans = 0
+    storage_root = get_skills_storage_dir().resolve()
+    for target_base in targets:
+        if not target_base.exists():
+            continue
+        for item in target_base.iterdir():
+            if item.is_symlink() and item.name not in all_managed_skills:
+                try:
+                    resolved_path = item.resolve()
+                    if storage_root in resolved_path.parents:
+                        if verbose:
+                            _log(
+                                f"🧹 Removing orphaned link [cyan]{item.name}[/cyan] from [yellow]{rel_home(target_base)}[/yellow]"
+                            )
+                        item.unlink()
+                        removed_orphans += 1
+                except Exception:
+                    continue
+
+    if removed_orphans > 0 and verbose:
+        _log(
+            f"🧹 Removed {removed_orphans} orphaned skills from active agent directories."
         )
 
     # 2. Process each skill source
@@ -233,7 +263,7 @@ def _sync_with_lock(
 
         if source_type == LOCAL_SOURCE_TYPE:
             local_path_str = source.source_path or source_key
-            local_source_root = Path(local_path_str).expanduser().resolve()
+            local_source_root = Path(resolve_path(config, local_path_str)).expanduser().resolve()
         else:
             if source.source_path:
                 storage_dir = Path(source.source_path).expanduser().resolve()
@@ -250,6 +280,8 @@ def _sync_with_lock(
                     / owner
                     / repo_name
                 )
+                if source.version:
+                    storage_dir = storage_dir.with_name(f"{repo_name}-{source.version}")
 
         for skill in source.skills:
             if selected_skills is not None and skill not in selected_skills:
@@ -265,7 +297,10 @@ def _sync_with_lock(
             else:
                 if storage_dir is None:
                     continue
-                skill_src_dir = storage_dir / skill
+                if source.source_layout == "single":
+                    skill_src_dir = storage_dir
+                else:
+                    skill_src_dir = storage_dir / skill
 
             if not skill_src_dir.exists():
                 missing_skills.append((skill, skill_src_dir))

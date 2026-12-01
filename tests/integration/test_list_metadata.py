@@ -4,7 +4,7 @@ from typer.testing import CliRunner
 from unittest.mock import patch
 
 from jup.main import app
-from jup.models import HarnessConfig, SkillSource, ScopeType
+from jup.models import AgentProvider, SkillSource, ScopeType
 from jup.config import get_skills_lock, save_skills_lock, JupConfig
 
 runner = CliRunner()
@@ -15,8 +15,8 @@ def mock_jup_dir(tmp_path):
     jup_dir = tmp_path / ".jup"
     jup_dir.mkdir()
 
-    mock_harnesses = {
-        ".agents": HarnessConfig(
+    mock_agents = {
+        ".agents": AgentProvider(
             name=".agents",
             global_location=str(tmp_path / "global"),
             local_location=str(tmp_path / "local"),
@@ -24,8 +24,8 @@ def mock_jup_dir(tmp_path):
     }
 
     with patch("jup.config.JUP_CONFIG_DIR", jup_dir):
-        with patch("jup.config.DEFAULT_HARNESSES", mock_harnesses):
-            with patch("jup.models.DEFAULT_HARNESSES", mock_harnesses):
+        with patch("jup.config.DEFAULT_AGENTS", mock_agents):
+            with patch("jup.models.DEFAULT_AGENTS", mock_agents):
                 yield jup_dir
 
 

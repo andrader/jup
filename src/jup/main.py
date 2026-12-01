@@ -47,16 +47,17 @@ def main_callback(
 
 
 from .commands.config_cli import app as config_app  # noqa: E402
-from .commands.harness_cli import app as harness_app  # noqa: E402
+from .commands.agent_cli import app as agent_app  # noqa: E402
 
 app.add_typer(config_app, name="config")
 
-harness_help = harness_app.info.help or ""
-harness_aliases = ["agent", "agents"]
-harness_alias_str = f" [dim](aliases: {', '.join(harness_aliases)})[/dim]"
-app.add_typer(harness_app, name="harness", help=harness_help + harness_alias_str)
-for alias in harness_aliases:
-    app.add_typer(harness_app, name=alias, hidden=True)
+agent_help = agent_app.info.help or ""
+agent_aliases = ["harness"]
+agent_alias_str = f" [dim](aliases: {', '.join(agent_aliases)})[/dim]"
+app.add_typer(agent_app, name="agent", help=agent_help + agent_alias_str)
+app.add_typer(agent_app, name="agents", hidden=True)
+for alias in agent_aliases:
+    app.add_typer(agent_app, name=alias, hidden=True)
 
 
 # Import command registrations after app and shared state are defined.

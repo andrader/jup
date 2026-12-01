@@ -28,7 +28,7 @@ from .utils_tui import (
 from .utils import fetch_remote_skill_md
 from .add import add_skill
 from .remove import remove_skill
-from ..config import get_config, get_all_harnesses
+from ..config import get_config, get_all_agents
 from ..core.filesystem import rel_home
 
 
@@ -111,14 +111,14 @@ async def async_tui_main():
 
     def load_agents_data():
         config = get_config()
-        all_h = get_all_harnesses(config)
+        all_a = get_all_agents(config)
         state.agents = []
-        for name, h in all_h.items():
+        for name, a in all_a.items():
             state.agents.append(
                 {
                     "name": name,
-                    "global_location": rel_home(Path(h.global_location)),
-                    "local_location": rel_home(Path(h.local_location)),
+                    "global_location": rel_home(Path(a.global_location)),
+                    "local_location": rel_home(Path(a.local_location)),
                 }
             )
 
@@ -150,14 +150,14 @@ async def async_tui_main():
             if "repo" in item:
                 header_lines.append(f"**Repo**: {item['repo']}")
                 header_lines.append(f"**Source Path**: {item['source_path']}")
-                header_lines.append("\n**Status in Harnesses:**")
-                for h_name, info in item.get("status", {}).items():
+                header_lines.append("\n**Status in Agents:**")
+                for agent_name, info in item.get("status", {}).items():
                     symbol = "🔗 (Symlink)" if info["is_symlink"] else "📁 (Dir)"
                     status = "✅ OK" if info["exists"] else "❌ Missing"
                     if info["is_broken"]:
                         status = "⛓️‍💥 Broken"
                     header_lines.append(
-                        f"- {h_name}: {status} {symbol} at `{info['path']}`"
+                        f"- {agent_name}: {status} {symbol} at `{info['path']}`"
                     )
             else:
                 header_lines.append(f"**Path**: {item['path']} (Unmanaged)")
@@ -196,11 +196,11 @@ async def async_tui_main():
 
         elif state.current_tab == "agents":
             lines = [
-                f"# Agent Harness: {item['name']}",
+                f"# Agent: {item['name']}",
                 f"**Global Path**: `{item['global_location']}`",
                 f"**Local Path**: `{item['local_location']}`",
                 "---",
-                "Skills in this harness are managed via `jup sync`.",
+                "Skills in this agent are managed via `jup sync`.",
             ]
             preview_area.text = "\n".join(lines)
 
@@ -311,12 +311,12 @@ async def async_tui_main():
 
         for i, item in enumerate(lst):
             if state.current_tab in ["installed", "discover"]:
-                # Extract harnesses/agents names
-                harnesses = []
+                # Extract agents names
+                agents = []
                 if "status" in item:
-                    harnesses = list(item["status"].keys())
-                elif "harness" in item:
-                    harnesses = [item["harness"]]
+                    agents = list(item["status"].keys())
+                elif "agent" in item:
+                    agents = [item["agent"]]
 
                 line = render_skill_line(
                     item.get("name", "Unknown"),
@@ -327,7 +327,7 @@ async def async_tui_main():
                     width=sidebar_width,
                     scope=item.get("scope", ""),
                     category=item.get("category", ""),
-                    harnesses=harnesses,
+                    agents=agents,
                 )
             else:
                 name = (

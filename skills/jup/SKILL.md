@@ -29,7 +29,7 @@ You can add skills from GitHub repositories, URLs, or local paths.
 Check the status of your skills with flexible aliases:
 - `jup list` or `jup ls`: Shows installed skills, versions, and origins.
 - `jup ls skills`: Alias for `jup list`.
-- `jup ls agents` or `jup ls agent`: Lists configured harness providers.
+- `jup ls agents` or `jup ls agent`: Lists configured agent providers.
 - `jup ls config`: Shows current configuration.
 - `jup list --json`: Outputs status in clean, machine-readable format.
 

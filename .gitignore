@@ -221,3 +221,12 @@ docs/superpowers/
 
 
 .DS_Store
+
+# Local scratch: test fixtures, symlinked skills, tool state
+/.agents/
+/.antigravitycli/
+/repro/
+/test-agent/
+/test-skill/
+/test_project/
+/temp_jup_config/

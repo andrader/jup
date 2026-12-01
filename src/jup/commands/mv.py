@@ -11,8 +11,10 @@ from ..config import (
     skills_lock_session,
 )
 from ..context import verbose_state
+from ..models import ScopeType
 from ..core.constants import GH_PREFIX, GITHUB_SOURCE_TYPE, LOCAL_SOURCE_TYPE
 from ..core.filesystem import rel_home
+from .utils import apply_scope_flags
 
 
 def move_skill(
@@ -36,6 +38,21 @@ def move_skill(
         "--to-local",
         help="Convert GitHub source to local source (keeps current path)",
     ),
+    scope: ScopeType = typer.Option(
+        None,
+        "--scope",
+        help="Target scope (user or local)",
+    ),
+    user: bool = typer.Option(
+        False,
+        "--user",
+        help="Force user (global) scope",
+    ),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Force local project scope",
+    ),
     verbose: bool = False,
 ):
     """
@@ -45,6 +62,9 @@ def move_skill(
     """
     verbose_state.verbose = verbose
     config = get_config()
+
+    apply_scope_flags(config, user, local, scope)
+
     with skills_lock_session(config) as lock:
         repo_key = None
         skill_name = None

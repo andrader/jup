@@ -8,7 +8,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ..config import (
-    get_all_harnesses,
+    get_all_agents,
     get_config,
     get_scope_dir,
     get_skills_lock,
@@ -51,7 +51,7 @@ def get_installed_skills_data(
     managed_skill_names = set()
     unmanaged_skills_data = []
 
-    all_harnesses = get_all_harnesses(config)
+    all_agents = get_all_agents(config)
 
     for current_scope in scopes_to_check:
         temp_config = config.model_copy()
@@ -59,26 +59,26 @@ def get_installed_skills_data(
         lock = get_skills_lock(temp_config)
 
         # Determine targets (where skills should be installed)
-        configured_harnesses_paths: dict[Path, list[str]] = {}
+        configured_agents_paths: dict[Path, list[str]] = {}
 
         # 1. Default scope directory
         default_dir = get_scope_dir(temp_config)
-        configured_harnesses_paths[default_dir] = [".agents"]
+        configured_agents_paths[default_dir] = [".agents"]
 
-        # 2. Configured harnesses
-        for harness_name in config.harnesses:
-            if harness_name in all_harnesses:
-                harness = all_harnesses[harness_name]
+        # 2. Configured agents
+        for agent_name in config.agents:
+            if agent_name in all_agents:
+                agent = all_agents[agent_name]
                 loc = (
-                    harness.local_location
+                    agent.local_location
                     if current_scope == ScopeType.LOCAL
-                    else harness.global_location
+                    else agent.global_location
                 )
                 p = Path(loc).expanduser().resolve()
-                if p not in configured_harnesses_paths:
-                    configured_harnesses_paths[p] = []
-                if harness_name not in configured_harnesses_paths[p]:
-                    configured_harnesses_paths[p].append(harness_name)
+                if p not in configured_agents_paths:
+                    configured_agents_paths[p] = []
+                if agent_name not in configured_agents_paths[p]:
+                    configured_agents_paths[p].append(agent_name)
 
         # Filter sources
         sources_to_show = []
@@ -95,9 +95,9 @@ def get_installed_skills_data(
                 p = p.parent
             return rel_home(p)
 
-        # Cache harness directory contents
-        harness_contents = {}
-        for h_dir, h_names in configured_harnesses_paths.items():
+        # Cache agent directory contents
+        agent_contents = {}
+        for h_dir, h_names in configured_agents_paths.items():
             primary_name = h_names[0]
             if h_dir.exists():
                 try:
@@ -113,11 +113,11 @@ def get_installed_skills_data(
                             else False,
                         }
                         contents[item.name] = info
-                    harness_contents[primary_name] = contents
+                    agent_contents[primary_name] = contents
                 except Exception:
-                    harness_contents[primary_name] = {}
+                    agent_contents[primary_name] = {}
             else:
-                harness_contents[primary_name] = {}
+                agent_contents[primary_name] = {}
 
         for source_key, source in sources_to_show:
             source_type = source.source_type or GITHUB_SOURCE_TYPE
@@ -166,7 +166,7 @@ def get_installed_skills_data(
                         description = extract_skill_description(skill_md.read_text())
 
                 status = {}
-                for h_dir, h_names in configured_harnesses_paths.items():
+                for h_dir, h_names in configured_agents_paths.items():
                     primary_name = h_names[0]
                     display_name = ", ".join(h_names)
                     info = {
@@ -176,7 +176,7 @@ def get_installed_skills_data(
                         "is_broken": False,
                     }
 
-                    h_contents = harness_contents.get(primary_name, {})
+                    h_contents = agent_contents.get(primary_name, {})
                     if skill_name in h_contents:
                         item_info = h_contents[skill_name]
                         info["is_symlink"] = item_info["is_symlink"]
@@ -205,10 +205,10 @@ def get_installed_skills_data(
                 )
 
         # Scan for unmanaged skills in this scope
-        for h_dir, h_names in configured_harnesses_paths.items():
+        for h_dir, h_names in configured_agents_paths.items():
             primary_name = h_names[0]
             display_name = ", ".join(h_names)
-            h_contents = harness_contents.get(primary_name, {})
+            h_contents = agent_contents.get(primary_name, {})
             for item_name, info in h_contents.items():
                 if info["is_dir"] and item_name not in managed_skill_names:
                     if info["has_skill_md"]:
@@ -223,7 +223,7 @@ def get_installed_skills_data(
                         unmanaged_skills_data.append(
                             {
                                 "name": item_name,
-                                "harness": display_name,
+                                "agent": display_name,
                                 "path": rel_home(h_dir / item_name),
                                 "scope": current_scope.value,
                                 "description": description,
@@ -247,6 +247,16 @@ def list_skills(
     scope: Optional[ScopeType] = typer.Option(
         None, "--scope", help="Filter by scope (global or local)"
     ),
+    user: bool = typer.Option(
+        False,
+        "--user",
+        help="Show only user (global) scope",
+    ),
+    local: bool = typer.Option(
+        False,
+        "--local",
+        help="Show only local project scope",
+    ),
     as_json: bool = typer.Option(False, "--json", help="Output in JSON format"),
     show_descr: bool = typer.Option(
         False, "--descr", "--description", help="Show skill descriptions"
@@ -257,6 +267,15 @@ def list_skills(
 
     Aliases: ls
     """
+    if user and local:
+        print("[red]Error: --user and --local are mutually exclusive[/red]")
+        raise typer.Exit(code=1)
+
+    if user:
+        scope = ScopeType.USER
+    elif local:
+        scope = ScopeType.LOCAL
+
     if not as_json:
         print(BANNER)
 
@@ -271,9 +290,9 @@ def list_skills(
         if target == "skills":
             pass
         elif target in ("agents", "agent", "harness", "harnesses"):
-            from .harness_cli import harness_list
+            from .agent_cli import agent_list
 
-            harness_list()
+            agent_list()
             return
         elif target == "config":
             from .config_cli import config_show
@@ -309,7 +328,7 @@ def list_skills(
     if show_descr:
         table.add_column("Description", style="italic white")
     table.add_column("Repo/Origin", style="cyan", no_wrap=True)
-    table.add_column("Other Locations", style="green")
+    table.add_column("Other Locations (Agents)", style="green")
     table.add_column("Last Updated", style="white")
 
     for skill in installed_skills_data:
@@ -318,17 +337,17 @@ def list_skills(
             skill_display += f" [dim]@{skill['version']}[/dim]"
 
         status_lines = []
-        for harness_name, info in skill["status"].items():
+        for agent_name, info in skill["status"].items():
             symbol = "🔗" if info["is_symlink"] else "📁"
             if info["is_broken"]:
-                status_lines.append(f"[red]⛓️‍💥 {harness_name} ({info['path']})[/red]")
+                status_lines.append(f"[red]⛓️‍💥 {agent_name} ({info['path']})[/red]")
             elif info["exists"]:
                 status_lines.append(
-                    f"[green]{symbol} {harness_name}[/green] [dim]({info['path']})[/dim]"
+                    f"[green]{symbol} {agent_name}[/green] [dim]({info['path']})[/dim]"
                 )
             else:
                 status_lines.append(
-                    f"[red]{symbol} {harness_name} ({info['path']})[/red] [bold red]❌[/bold red]"
+                    f"[red]{symbol} {agent_name} ({info['path']})[/red] [bold red]❌[/bold red]"
                 )
 
         status_str = "\n".join(status_lines)
@@ -389,14 +408,14 @@ def list_skills(
         un_table.add_column("Skill Name", style="magenta")
         if show_descr:
             un_table.add_column("Description", style="italic white")
-        un_table.add_column("Harness", style="cyan")
+        un_table.add_column("Agent", style="cyan")
         un_table.add_column("Path", style="green")
 
         for un in unmanaged_skills_data:
             row = [un["scope"].capitalize(), un["name"]]
             if show_descr:
                 row.append(un["description"])
-            row.extend([un["harness"], un["path"]])
+            row.extend([un["agent"], un["path"]])
             un_table.add_row(*row)
         print(un_table)
 

@@ -3,7 +3,7 @@ import shutil
 from typer.testing import CliRunner
 from unittest.mock import patch, MagicMock
 from jup.main import app
-from jup.models import HarnessConfig
+from jup.models import AgentProvider
 
 runner = CliRunner()
 
@@ -15,31 +15,31 @@ def mock_jup_dedup_dir(mock_jup_dir, tmp_path):
     shared_global.mkdir()
     shared_local.mkdir()
 
-    mock_harnesses = {
-        ".agents": HarnessConfig(
+    mock_agents = {
+        ".agents": AgentProvider(
             name=".agents",
             global_location=str(tmp_path / "default_global"),
             local_location=str(tmp_path / "default_local"),
         ),
-        "agent1": HarnessConfig(
+        "agent1": AgentProvider(
             name="agent1",
             global_location=str(shared_global),
             local_location=str(shared_local),
         ),
-        "agent2": HarnessConfig(
+        "agent2": AgentProvider(
             name="agent2",
             global_location=str(shared_global),  # exact same as agent1
             local_location=str(shared_local),
         ),
-        "agent3": HarnessConfig(
+        "agent3": AgentProvider(
             name="agent3",
             global_location=str(tmp_path / "agent3_global"),
             local_location=str(tmp_path / "agent3_local"),
         ),
     }
 
-    with patch("jup.config.DEFAULT_HARNESSES", mock_harnesses):
-        with patch("jup.models.DEFAULT_HARNESSES", mock_harnesses):
+    with patch("jup.config.DEFAULT_AGENTS", mock_agents):
+        with patch("jup.models.DEFAULT_AGENTS", mock_agents):
             yield mock_jup_dir
 
 

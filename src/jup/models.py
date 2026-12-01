@@ -1,6 +1,6 @@
 from enum import StrEnum
-from typing import List, Dict, Optional
-from pydantic import BaseModel, Field, field_validator
+from typing import List, Dict, Optional, Any
+from pydantic import BaseModel, Field, field_validator, model_validator
 from datetime import datetime
 
 
@@ -14,7 +14,7 @@ class ScopeType(StrEnum):
     LOCAL = "local"
 
 
-class HarnessConfig(BaseModel):
+class AgentProvider(BaseModel):
     name: str
     global_location: str
     local_location: str
@@ -22,8 +22,8 @@ class HarnessConfig(BaseModel):
 
 class JupConfig(BaseModel):
     scope: ScopeType = Field(default=ScopeType.USER)
-    harnesses: List[str] = Field(default_factory=list)
-    custom_harnesses: Dict[str, HarnessConfig] = Field(default_factory=dict)
+    agents: List[str] = Field(default_factory=list)
+    custom_agents: Dict[str, AgentProvider] = Field(default_factory=dict)
     sync_mode: SyncMode = Field(default=SyncMode.LINK, alias="sync-mode")
 
     @field_validator("scope", mode="before")
@@ -32,6 +32,16 @@ class JupConfig(BaseModel):
         if v == "global":
             return "user"
         return v
+
+    @model_validator(mode="before")
+    @classmethod
+    def map_harnesses_to_agents(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "harnesses" in data and "agents" not in data:
+                data["agents"] = data.pop("harnesses")
+            if "custom_harnesses" in data and "custom_agents" not in data:
+                data["custom_agents"] = data.pop("custom_harnesses")
+        return data
 
 
 class SkillSource(BaseModel):
@@ -52,40 +62,40 @@ class SkillsLock(BaseModel):
     sources: Dict[str, SkillSource] = Field(default_factory=dict)
 
 
-# Pre-defined registry of harnesses based on known paths, extensible later.
+# Pre-defined registry of agents based on known paths, extensible later.
 # Includes support for GitHub Copilot, Claude Code, Cursor, Codex, Gemini CLI, Antigravity.
-DEFAULT_HARNESSES: Dict[str, HarnessConfig] = {
-    "copilot": HarnessConfig(
+DEFAULT_AGENTS: Dict[str, AgentProvider] = {
+    "copilot": AgentProvider(
         name="copilot",
         global_location="~/.copilot/skills",
         local_location="./.agents/skills",
     ),
-    "claude": HarnessConfig(
+    "claude": AgentProvider(
         name="claude",
         global_location="~/.claude/skills",
         local_location="./.agents/skills",
     ),
-    "cursor": HarnessConfig(
+    "cursor": AgentProvider(
         name="cursor",
         global_location="~/.cursor/skills",
         local_location="./.agents/skills",
     ),
-    "codex": HarnessConfig(
+    "codex": AgentProvider(
         name="codex",
         global_location="~/.codex/skills",
         local_location="./.agents/skills",
     ),
-    "gemini": HarnessConfig(
+    "gemini": AgentProvider(
         name="gemini",
         global_location="~/.gemini/skills",
         local_location="./.agents/skills",
     ),
-    "antigravity": HarnessConfig(
+    "antigravity": AgentProvider(
         name="antigravity",
         global_location="~/.gemini/antigravity/skills",
         local_location="./.agents/skills",
     ),
-    ".agents": HarnessConfig(
+    ".agents": AgentProvider(
         name=".agents",
         global_location="~/.agents/skills",
         local_location="./.agents/skills",

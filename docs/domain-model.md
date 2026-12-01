@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Skill** | A discrete capability for an AI agent, physically represented by a directory containing a `SKILL.md` file. |
 | **Origin** | The source of truth for one or more skills (e.g., a GitHub Repository or a Local Directory). |
-| **Agent** | A target consumer of skills (e.g., Gemini, Claude Code, GitHub Copilot). Formerly referred to as "Harness". |
+| **Agent** | A target consumer of skills (e.g., Gemini, Claude Code, GitHub Copilot). Formerly referred to as "Agent". |
 | **Provider** | A definition of an Agent's expected skill storage locations. |
 | **Destination** | The physical directory within an Agent's workspace where a Skill is fulfilled. |
 | **Scope** | The operational context: `user` (global) or `local` (project-specific). |
